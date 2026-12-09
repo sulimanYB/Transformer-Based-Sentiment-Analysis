@@ -1,6 +1,7 @@
 # Data and saved models
 data/
 models/*.joblib
+models/*.pt
 
 # Python cache
 __pycache__/

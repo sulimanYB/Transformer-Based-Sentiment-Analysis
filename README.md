@@ -2,9 +2,15 @@
 
 ## Overview
 
-This project compares a pretrained DistilBERT sentiment classifier with an existing TF-IDF and Logistic Regression pipeline using the same held-out Amazon Reviews test dataset.
+This project compares three approaches to sentiment classification:
 
-The focus is on classification performance, inference speed and error analysis. No additional Transformer training or fine-tuning is performed.
+- Classical NLP: TF-IDF and Logistic Regression.
+- Deep Learning: Word embeddings and CNN.
+- Transformers: Pretrained DistilBERT.
+
+The Logistic Regression and CNN models were developed in separate projects and are reused without retraining. DistilBERT is loaded directly from Hugging Face.
+
+The focus is on classification performance, computational efficiency and error analysis.
 
 ## Dataset
 
@@ -13,21 +19,29 @@ The dataset contains 10,000 Amazon reviews with binary sentiment labels:
 - 0: Negative
 - 1: Positive
 
-The original 80/20 stratified train/test split is reproduced using a random seed of 42. Both models are evaluated on the same 2,000 test reviews.
-
-The dataset and classical classification pipeline are obtained from the [Amazon Reviews Sentiment Analysis](https://github.com/sulimanYB/Amazon-Reviews-Sentiment-Analysis) project.
+All three models are evaluated on the same 2,000 held-out test reviews, using the original 80/20 stratified split with a random seed of 42.
 
 ## Models
 
 ### Logistic Regression
 
-The existing classification pipeline consists of:
+Reused from the [Amazon Reviews Sentiment Analysis](https://github.com/sulimanYB/Amazon-Reviews-Sentiment-Analysis) project.
 
 - TF-IDF with 5,000 features and unigram/bigram representation.
 - Standardised review word count.
-- Logistic Regression.
+- Logistic Regression classifier.
 
-The previously trained pipeline is reused without retraining.
+### CNN
+
+Reused from the [CNN-Based Sentiment Analysis with PyTorch](https://github.com/sulimanYB/CNN-Based-Sentiment-Analysis-PyTorch) project.
+
+- Trainable word embeddings with 100 dimensions.
+- 1D convolutional layer with 64 filters.
+- Global max pooling.
+- Dropout and binary classification output.
+- Maximum sequence length of 215 tokens.
+
+The original trained weights, vocabulary and preprocessing configuration are reused.
 
 ### DistilBERT
 
@@ -39,12 +53,12 @@ DistilBERT was selected for its balance between language understanding and compu
 
 ## Results
 
-| Metric | Logistic Regression | DistilBERT |
-|---|---:|---:|
-| Accuracy | 0.8580 | 0.8940 |
-| Macro precision | 0.8580 | 0.8951 |
-| Macro recall | 0.8579 | 0.8935 |
-| Macro F1-score | 0.8579 | 0.8938 |
+| Metric | Logistic Regression | CNN | DistilBERT |
+|---|---:|---:|---:|
+| Accuracy | 0.8580 | 0.8315 | 0.8940 |
+| Macro precision | 0.8580 | 0.8318 | 0.8951 |
+| Macro recall | 0.8579 | 0.8312 | 0.8935 |
+| Macro F1-score | 0.8579 | 0.8313 | 0.8938 |
 
 ![Model comparison](images/model_comparison.png)
 
@@ -52,27 +66,51 @@ DistilBERT was selected for its balance between language understanding and compu
 
 ![Confusion matrices](images/confusion_matrices.png)
 
-DistilBERT reduces the total number of classification errors from 284 to 212, with the greatest improvement in identifying negative reviews.
+DistilBERT produces the fewest classification errors, followed by Logistic Regression and CNN.
 
 ### Inference speed
 
 | Model | Device | Time (s) | Reviews/sec |
 |---|---|---:|---:|
-| Logistic Regression | CPU | 0.098 | 20,478 |
-| DistilBERT | RTX 3060 GPU | 7.237 | 276 |
+| Logistic Regression | CPU | 0.104 | 19,240 |
+| CNN | RTX 3060 GPU | 0.263 | 7,606 |
+| DistilBERT | RTX 3060 GPU | 7.267 | 275 |
 
-Inference times include text vectorisation or tokenisation and prediction, but exclude model loading. DistilBERT uses a batch size of 32.
+Inference times include preprocessing and prediction but exclude model loading. CNN and DistilBERT use a batch size of 32.
 
 These are single-run measurements using different hardware rather than a controlled hardware benchmark.
 
 ## Error analysis
 
-The models disagree on 282 test reviews:
+The number of reviews correctly classified by only one model:
 
-- DistilBERT correctly classifies 177.
-- Logistic Regression correctly classifies 105.
+| Model | Unique correct predictions |
+|---|---:|
+| Logistic Regression | 20 |
+| CNN | 22 |
+| DistilBERT | 108 |
 
-Qualitative examples suggest that DistilBERT handles contextual meaning, negation and contrasting sentiments more effectively, but can struggle with indirect dissatisfaction and product-specific complaints.
+Qualitative examples suggest that DistilBERT handles contextual meaning and contrasting sentiments more effectively.
+
+Although the CNN achieves the lowest overall accuracy, it correctly classifies some reviews that both other models misclassify.
+
+## Project structure
+
+```text
+Transformer-Based-Sentiment-Analysis/
+├── data/
+├── models/
+├── notebooks/
+│   └── 01_sentiment_model_comparison.ipynb
+├── src/
+│   ├── __init__.py
+│   ├── model.py
+│   └── preprocessing.py
+├── images/
+├── requirements.txt
+├── .gitignore
+└── README.md
+```
 
 ## Installation and usage
 
@@ -98,9 +136,13 @@ Obtain the following files from the original Amazon Reviews Sentiment Analysis p
 - `data/amazon_reviews_sample.csv`
 - `models/sentiment_pipeline.joblib`
 
-The trained pipeline can be generated by running the original project's notebook.
+Obtain the trained CNN weights from the CNN-Based Sentiment Analysis project:
 
-Place these files in the corresponding directories.
+- `models/cnn_sentiment.pt`
+
+The trained model files can be generated by running the notebooks in their respective projects.
+
+Place these files in the corresponding directories. The CNN vocabulary, configuration and reusable Python modules are included in this repository.
 
 Open the project in VS Code:
 
@@ -116,16 +158,20 @@ The DistilBERT model and tokenizer are downloaded automatically from Hugging Fac
 
 ## Conclusion
 
-DistilBERT improves classification accuracy by 3.6 percentage points without additional fine-tuning. However, Logistic Regression offers substantially faster inference and remains a competitive alternative when computational efficiency is important.
+DistilBERT achieves the highest classification accuracy, while Logistic Regression provides the fastest inference and outperforms the CNN.
+
+The relatively small training dataset may have limited the CNN's ability to learn effective word embeddings and sentiment patterns from scratch. DistilBERT benefits from extensive pretraining, while Logistic Regression can perform effectively with smaller datasets.
+
+The results highlight the trade-off between classification performance, training data requirements and computational efficiency.
 
 ## Limitations
 
-- The classifiers were trained on different datasets.
-- Inference times were measured using different hardware and a single run.
-- DistilBERT truncates sequences exceeding 512 tokens.
+- Logistic Regression and CNN were trained on Amazon Reviews, whereas DistilBERT was fine-tuned on SST-2.
+- Inference times are based on single-run measurements using different hardware.
+- CNN and DistilBERT truncate sequences exceeding their respective maximum sequence lengths.
 - Qualitative error analysis is based on a small sample.
 
-This is a practical comparison of two sentiment classifiers rather than a controlled comparison of model architectures.
+This is a practical comparison of three sentiment classifiers rather than a controlled comparison of model architectures.
 
 ## Technologies
 
